@@ -227,7 +227,7 @@ jobs:
               raise SystemExit("release build type not found")
           opening = app_source.find("{", release)
           if app_kotlin:
-              proguard_line = '        proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")'
+              proguard_line = '        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")'
           else:
               proguard_line = "        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'"
           if "proguard-rules.pro" not in app_source:
