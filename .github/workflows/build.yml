@@ -45,80 +45,79 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           test -n "$KEYSTORE_BASE64"
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/cardyar-release.jks
 
           python3 - <<'PYTHON'
           from pathlib import Path
-          import re
 
-          p = Path('android/app/build.gradle.kts')
-          is_kts = p.exists()
-          if not is_kts:
-              p = Path('android/app/build.gradle')
+          p = Path("android/app/build.gradle.kts")
+          kotlin = p.exists()
+          if not kotlin:
+              p = Path("android/app/build.gradle")
           if not p.exists():
-              raise SystemExit('Android Gradle file not found')
+              raise SystemExit("Android Gradle file not found")
 
-          s = p.read_text()
+          source = p.read_text()
+          if kotlin:
+              signing_block = """signingConfigs {
+                  create("release") {
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                      storeFile = file("cardyar-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
 
-          if is_kts:
-              release_config = '''\n        create("release") {\n            keyAlias = System.getenv("KEY_ALIAS")\n            keyPassword = System.getenv("KEY_PASSWORD")\n            storeFile = file("cardyar-release.jks")\n            storePassword = System.getenv("KEYSTORE_PASSWORD")\n        }\n    '''
-              release_reference = 'signingConfig = signingConfigs.getByName("release")'
-              debug_pattern = r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\(["\\']debug["\\']\\)'
-              block_pattern = r'signingConfigs\\s*\\{'
-              build_types_pattern = r'buildTypes\\s*\\{'
-              release_pattern = r'create\\(["\\']release["\\']\\)\\s*\\{'
+          """
+              debug_line = 'signingConfig = signingConfigs.getByName("debug")'
+              release_line = 'signingConfig = signingConfigs.getByName("release")'
+              marker = "signingConfigs {"
           else:
-              release_config = '''\n        release {\n            keyAlias System.getenv("KEY_ALIAS")\n            keyPassword System.getenv("KEY_PASSWORD")\n            storeFile file("cardyar-release.jks")\n            storePassword System.getenv("KEYSTORE_PASSWORD")\n        }\n    '''
-              release_reference = 'signingConfig signingConfigs.release'
-              debug_pattern = r'signingConfig\\s+signingConfigs\\.debug'
-              block_pattern = r'signingConfigs\\s*\\{'
-              build_types_pattern = r'buildTypes\\s*\\{'
-              release_pattern = r'release\\s*\\{'
+              signing_block = """signingConfigs {
+                  release {
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                      storeFile file("cardyar-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
 
-          def matching_brace(text, open_brace):
+          """
+              debug_line = "signingConfig signingConfigs.debug"
+              release_line = "signingConfig signingConfigs.release"
+              marker = "signingConfigs {"
+
+          if marker not in source:
+              build_types = source.find("buildTypes {")
+              if build_types < 0:
+                  raise SystemExit("buildTypes block not found")
+              source = source[:build_types] + signing_block + source[build_types:]
+          else:
+              start = source.find(marker)
+              opening = source.find("{", start)
               depth = 0
-              for i in range(open_brace, len(text)):
-                  if text[i] == '{':
+              closing = -1
+              for i in range(opening, len(source)):
+                  if source[i] == "{":
                       depth += 1
-                  elif text[i] == '}':
+                  elif source[i] == "}":
                       depth -= 1
                       if depth == 0:
-                          return i
-              raise SystemExit('Unbalanced Gradle braces')
+                          closing = i
+                          break
+              if closing < 0:
+                  raise SystemExit("Invalid signingConfigs block")
+              block = signing_block[signing_block.find("{") + 1:signing_block.rfind("}")]
+              source = source[:opening + 1] + block + source[closing:]
 
-          signing = re.search(block_pattern, s)
-          if signing:
-              open_brace = s.find('{', signing.start())
-              close_brace = matching_brace(s, open_brace)
-              inner = s[open_brace + 1:close_brace]
+          if debug_line in source:
+              source = source.replace(debug_line, release_line)
+          elif release_line not in source:
+              raise SystemExit("Could not locate release build signing assignment")
 
-              old_release = re.search(release_pattern, inner)
-              if old_release:
-                  old_open = inner.find('{', old_release.start())
-                  old_close = matching_brace(inner, old_open)
-                  inner = inner[:old_release.start()] + inner[old_close + 1:]
-              inner = inner.rstrip() + release_config + '\\n    '
-              s = s[:open_brace + 1] + inner + s[close_brace:]
-          else:
-              build_types = re.search(build_types_pattern, s)
-              if not build_types:
-                  raise SystemExit('buildTypes block not found; cannot safely add release signing')
-              indent = '    '
-              new_signing_block = (
-                  indent + 'signingConfigs {\\n' +
-                  indent + release_config.strip('\\n') + '\\n' +
-                  indent + '}\\n\\n'
-              )
-              s = s[:build_types.start()] + new_signing_block + s[build_types.start():]
-
-          s, count = re.subn(debug_pattern, release_reference, s)
-          if count == 0 and release_reference not in s:
-              raise SystemExit('Release signing reference could not be configured')
-
-          p.write_text(s)
-          print('Release signing configured')
+          p.write_text(source)
+          print("Release signing configured")
           PYTHON
 
       - name: Install Flutter dependencies
