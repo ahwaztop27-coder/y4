@@ -46,6 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           test -n "$KEYSTORE_BASE64"
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/cardyar-release.jks
 
@@ -53,33 +54,86 @@ jobs:
           from pathlib import Path
           import re
 
-          kts = Path('android/app/build.gradle.kts')
-          groovy = Path('android/app/build.gradle')
+          p = Path('android/app/build.gradle.kts')
+          is_kts = p.exists()
 
-          if kts.exists():
-              p = kts
-              block = '\nsigningConfigs {\n    create("release") {\n        keyAlias = System.getenv("KEY_ALIAS")\n        keyPassword = System.getenv("KEY_PASSWORD")\n        storeFile = file("cardyar-release.jks")\n        storePassword = System.getenv("KEYSTORE_PASSWORD")\n    }\n}\n'
-              replacement = 'signingConfig = signingConfigs.getByName("release")'
-              pattern = r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
-          elif groovy.exists():
-              p = groovy
-              block = '\nsigningConfigs {\n    release {\n        keyAlias System.getenv("KEY_ALIAS")\n        keyPassword System.getenv("KEY_PASSWORD")\n        storeFile file("cardyar-release.jks")\n        storePassword System.getenv("KEYSTORE_PASSWORD")\n    }\n}\n'
-              replacement = 'signingConfig signingConfigs.release'
-              pattern = r'signingConfig\s+signingConfigs\.debug'
-          else:
+          if not is_kts:
+              p = Path('android/app/build.gradle')
+
+          if not p.exists():
               raise SystemExit('Android Gradle file not found')
 
           s = p.read_text()
 
-          if 'signingConfigs' not in s:
-              s, count = re.subn(r'buildTypes\s*\{', block + '\nbuildTypes {', s, count=1)
-              if count != 1:
-                  raise SystemExit('Could not locate buildTypes')
+          if is_kts:
+              release_config = '''
+                  create("release") {
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                      storeFile = file("cardyar-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                  }
+              '''
+              release_reference = 'signingConfig = signingConfigs.getByName("release")'
+              debug_pattern = r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
+          else:
+              release_config = '''
+                  release {
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                      storeFile file("cardyar-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                  }
+              '''
+              release_reference = 'signingConfig signingConfigs.release'
+              debug_pattern = r'signingConfig\s+signingConfigs\.debug'
 
-          s, count = re.subn(pattern, replacement, s)
+          match = re.search(r'signingConfigs\s*\{', s)
+          if not match:
+              raise SystemExit('signingConfigs block not found')
 
-          if count == 0 and replacement not in s:
-              raise SystemExit('Could not configure release signing')
+          start = match.end()
+          depth = 1
+          end = start
+
+          while end < len(s) and depth:
+              if s[end] == '{':
+                  depth += 1
+              elif s[end] == '}':
+                  depth -= 1
+              end += 1
+
+          if depth != 0:
+              raise SystemExit('Invalid signingConfigs block')
+
+          existing = s[start:end-1]
+
+          if is_kts:
+              pattern = r'create\(["\']release["\']\)\s*\{'
+          else:
+              pattern = r'release\s*\{'
+
+          found = re.search(pattern, existing)
+
+          if found:
+              child_start = found.end()
+              child_depth = 1
+              child_end = child_start
+              while child_end < len(existing) and child_depth:
+                  if existing[child_end] == '{':
+                      child_depth += 1
+                  elif existing[child_end] == '}':
+                      child_depth -= 1
+                  child_end += 1
+              existing = existing[:found.start()] + existing[child_end:]
+          
+          new_block = s[:end-1] + release_config + s[end-1:]
+          s = new_block
+
+          s, count = re.subn(debug_pattern, release_reference, s)
+
+          if count == 0 and release_reference not in s:
+              raise SystemExit('Release signing reference could not be configured')
 
           p.write_text(s)
           print('Release signing configured')
@@ -96,12 +150,15 @@ jobs:
         run: |
           set -euo pipefail
           MAIN_ACTIVITY=$(find android/app/src/main/kotlin -name MainActivity.kt | head -n 1)
+
           if [ -n "$MAIN_ACTIVITY" ]; then
             sed -i 's/import io.flutter.embedding.android.FlutterActivity/import io.flutter.embedding.android.FlutterFragmentActivity/' "$MAIN_ACTIVITY"
             sed -i 's/: FlutterActivity()/: FlutterFragmentActivity()/' "$MAIN_ACTIVITY"
           fi
+
           MANIFEST=android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="card_yar"/android:label="کارت‌یار"/' "$MANIFEST"
+
           grep -q 'android.permission.INTERNET' "$MANIFEST" || sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
           grep -q 'android.permission.USE_BIOMETRIC' "$MANIFEST" || sed -i '/<application/i\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' "$MANIFEST"
 
