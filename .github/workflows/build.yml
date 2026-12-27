@@ -143,6 +143,100 @@ jobs:
           grep -q 'android.permission.INTERNET' "$MANIFEST" || sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
           grep -q 'android.permission.USE_BIOMETRIC' "$MANIFEST" || sed -i '/<application/i\\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' "$MANIFEST"
 
+      - name: Fix Android plugin SDK and ML Kit release rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          # Apply compileSdk 36 to Android library plugins too, not only :app.
+          root = Path("android")
+          root_file = root / "build.gradle.kts"
+          kotlin = root_file.exists()
+          if not kotlin:
+              root_file = root / "build.gradle"
+          if not root_file.exists():
+              raise SystemExit("Android root Gradle file not found")
+
+          source = root_file.read_text()
+          if "androidExtension.compileSdkVersion(36)" not in source and "setCompileSdk" not in source:
+              if kotlin:
+                  block = """subprojects {
+              afterEvaluate {
+                  val androidExtension = extensions.findByName("android")
+                  if (androidExtension != null) {
+                      val setter = androidExtension.javaClass.methods.firstOrNull {
+                          it.name == "setCompileSdk" && it.parameterCount == 1
+                      }
+                      setter?.invoke(androidExtension, 36)
+                  }
+              }
+          }
+
+          """
+                  marker = 'subprojects { project.evaluationDependsOn(":app") }'
+                  if marker in source:
+                      source = source.replace(marker, block + marker, 1)
+                  else:
+                      source = block + source
+              else:
+                  block = """subprojects {
+              afterEvaluate {
+                  def androidExtension = extensions.findByName("android")
+                  if (androidExtension != null) {
+                      try {
+                          androidExtension.compileSdkVersion(36)
+                      } catch (Exception ignored) {
+                          androidExtension.compileSdk = 36
+                      }
+                  }
+              }
+          }
+
+          """
+                  marker = "subprojects { project.evaluationDependsOn(':app') }"
+                  if marker in source:
+                      source = source.replace(marker, block + marker, 1)
+                  else:
+                      source = block + source
+              root_file.write_text(source)
+
+          # The card scanner uses Latin recognition only. Other ML Kit script
+          # recognizers are optional and are intentionally not packaged.
+          rules = Path("android/app/proguard-rules.pro")
+          rules.write_text("""-dontwarn com.google.mlkit.vision.text.chinese.**
+          -dontwarn com.google.mlkit.vision.text.devanagari.**
+          -dontwarn com.google.mlkit.vision.text.japanese.**
+          -dontwarn com.google.mlkit.vision.text.korean.**
+          """)
+
+          app_file = Path("android/app/build.gradle.kts")
+          app_kotlin = app_file.exists()
+          if not app_kotlin:
+              app_file = Path("android/app/build.gradle")
+          if not app_file.exists():
+              raise SystemExit("Android app Gradle file not found")
+
+          app_source = app_file.read_text()
+          build_types = app_source.find("buildTypes {")
+          if build_types < 0:
+              raise SystemExit("buildTypes block not found")
+          release = app_source.find("release {", build_types)
+          if release < 0:
+              raise SystemExit("release build type not found")
+          opening = app_source.find("{", release)
+          if app_kotlin:
+              proguard_line = '        proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")'
+          else:
+              proguard_line = "        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'"
+          if "proguard-rules.pro" not in app_source:
+              app_source = app_source[:opening + 1] + "\n" + proguard_line + app_source[opening + 1:]
+              app_file.write_text(app_source)
+
+          print("Android library compileSdk and ML Kit R8 rules configured")
+          PYTHON
+
       - name: Run tests
         run: flutter test
 
