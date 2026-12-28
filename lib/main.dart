@@ -826,46 +826,6 @@ class _CardChip extends StatelessWidget {
   );
 }
 
-bool _passesCardLuhn(String value) {
-  final digits = latinDigits(value).replaceAll(RegExp(r'[^0-9]'), '');
-  if (digits.length != 16) return false;
-  var sum = 0;
-  for (var i = 0; i < digits.length; i++) {
-    var digit = int.parse(digits[digits.length - 1 - i]);
-    if (i.isOdd) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-  }
-  return sum % 10 == 0;
-}
-
-/// Extract 16-digit windows from OCR lines, including numbers split into
-/// groups by spaces, hyphens, or other separators.
-List<String> _extractCardCandidates(RecognizedText result) {
-  final lines = <String>[
-    ...result.blocks.expand((block) => block.lines.map((line) => line.text)),
-    ...result.text.split(RegExp(r'[\\r\\n]+')),
-  ];
-  final found = <String>{};
-  for (final line in lines) {
-    final digits = latinDigits(line).replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.length < 16) continue;
-    for (var start = 0; start <= digits.length - 16; start++) {
-      found.add(digits.substring(start, start + 16));
-    }
-  }
-  final candidates = found.toList();
-  candidates.sort((a, b) {
-    final aValid = _passesCardLuhn(a);
-    final bValid = _passesCardLuhn(b);
-    if (aValid == bValid) return 0;
-    return aValid ? -1 : 1;
-  });
-  return candidates;
-}
-
 class CardEditor extends StatefulWidget {
   final BankCard? card;
   const CardEditor({super.key, this.card});
