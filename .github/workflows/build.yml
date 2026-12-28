@@ -241,6 +241,10 @@ jobs:
         run: flutter test
 
       - name: Build signed release APK without shrinking
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --release --split-per-abi --no-shrink
 
       - uses: actions/upload-artifact@v4
