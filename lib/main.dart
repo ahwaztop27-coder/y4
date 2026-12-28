@@ -273,8 +273,18 @@ class _PinGateState extends State<PinGate> {
   Future<void> biometric() async {
     try {
       final auth = LocalAuthentication();
-      if (await auth.canCheckBiometrics || await auth.isDeviceSupported()) {
-        final ok = await auth.authenticate(localizedReason: 'برای ورود به کارت‌یار احراز هویت کنید');
+      final available = await auth.getAvailableBiometrics();
+      if (available.isEmpty || !await auth.canCheckBiometrics) {
+        if (mounted) setState(() => error = 'اثر انگشت روی این دستگاه فعال نیست؛ با رمز چهاررقمی وارد شوید.');
+        return;
+      }
+      final ok = await auth.authenticate(
+        localizedReason: 'برای ورود به کارت‌یار اثر انگشت خود را تأیید کنید',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
         if (ok && mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Home(store: widget.store)));
       }
     } catch (_) {}
@@ -488,18 +498,26 @@ String groupedSheba(String value) {
   final v = normalizeSheba(value);
   return v.replaceAllMapped(RegExp(r'.{1,4}'), (m) => m[0]!).trim();
 }
-String plainText(BankCard c, {String? amount}) {
+String plainText(BankCard c, {String? amount, String? onlyField}) {
   final b = bankById(c.bankId);
-  // Keep the 16-digit card number as one uninterrupted LTR run in RTL messages.
-  // Directional isolates prevent SMS/messaging apps from visually reordering digits.
+  // Keep digit sequences directionally isolated in right-to-left messages.
   final cardDigits = latinDigits(c.number).replaceAll(RegExp(r'[^0-9]'), '');
   final isolatedCardNumber = '\u2066${persianDigits(cardDigits)}\u2069';
-  final lines = [
-    'بانک: ${b.name}',
-    'شماره کارت: $isolatedCardNumber',
-    'به نام: ${c.owner}',
-  ];
-  if (c.iban != null && c.iban!.isNotEmpty) lines.add('شماره شبا: ${persianDigits(groupedSheba(c.iban!))}');
+  final accountDigits = latinDigits(c.accountNumber ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+  final isolatedAccountNumber = '\u2066${persianDigits(accountDigits)}\u2069';
+  final fields = <String, String>{
+    'card': 'شماره کارت: $isolatedCardNumber',
+    if (accountDigits.isNotEmpty) 'account': 'شماره حساب: $isolatedAccountNumber',
+    if (c.iban != null && c.iban!.isNotEmpty)
+      'iban': 'شماره شبا: ${persianDigits(groupedSheba(c.iban!))}',
+  };
+  final lines = <String>['بانک: ${b.name}'];
+  if (onlyField != null) {
+    if (fields.containsKey(onlyField)) lines.add(fields[onlyField]!);
+  } else {
+    lines.addAll(fields.values);
+  }
+  lines.add('به نام: ${c.owner}');
   if (amount != null && amount.trim().isNotEmpty) lines.add('مبلغ: ${persianDigits(groupedAmount(amount))} تومان');
   return lines.join('\n');
 }
@@ -544,7 +562,36 @@ Future<void> shareCard(BuildContext context, BankCard card) async {
   if (mode == null) return;
   final amount = amountController.text.trim().isEmpty ? null : amountController.text.trim();
   if (mode == 'sms') {
-    await _sendToNumber(context, card, amount: amount, sms: true);
+    final availableFields = <MapEntry<String, String>>[
+      const MapEntry('card', 'شماره کارت'),
+      if (card.accountNumber != null && card.accountNumber!.isNotEmpty)
+        const MapEntry('account', 'شماره حساب'),
+      if (card.iban != null && card.iban!.isNotEmpty)
+        const MapEntry('iban', 'شماره شبا'),
+    ];
+    final selectedField = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: panel,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('کدام اطلاعات ارسال شود؟', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('هر بار فقط یک شماره ارسال می‌شود.', style: TextStyle(color: Colors.white60)),
+            const SizedBox(height: 10),
+            ...availableFields.map((field) => ListTile(
+              leading: const Icon(Icons.send_outlined, color: gold),
+              title: Text(field.value),
+              onTap: () => Navigator.pop(ctx, field.key),
+            )),
+          ]),
+        ),
+      ),
+    );
+    if (selectedField != null) {
+      await _sendToNumber(context, card, amount: amount, sms: true, onlyField: selectedField);
+    }
   } else {
     final choice = await showModalBottomSheet<String>(context: context, backgroundColor: panel, builder: (ctx) => SafeArea(child: Padding(
       padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -588,7 +635,7 @@ Future<String?> _pickContactPhone(BuildContext context) async {
   }
 }
 
-Future<void> _sendToNumber(BuildContext context, BankCard card, {String? amount, required bool sms}) async {
+Future<void> _sendToNumber(BuildContext context, BankCard card, {String? amount, required bool sms, String? onlyField}) async {
   final controller = TextEditingController();
   final recipient = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
     backgroundColor: panel,
@@ -621,7 +668,7 @@ Future<void> _sendToNumber(BuildContext context, BankCard card, {String? amount,
   var digits = latinDigits(recipient).replaceAll(RegExp(r'[^0-9+]'), '');
   if (digits.startsWith('0')) digits = '+98${digits.substring(1)}';
   if (!digits.startsWith('+')) digits = '+$digits';
-  final body = plainText(card, amount: amount);
+  final body = plainText(card, amount: amount, onlyField: onlyField);
   final Uri uri = sms
       ? Uri(scheme: 'sms', path: digits, queryParameters: {'body': body})
       : Uri.https('wa.me', digits.replaceAll('+', ''), {'text': body});
@@ -668,6 +715,7 @@ class ShareArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final bank = bankById(card.bankId);
     final hasSheba = card.iban != null && card.iban!.isNotEmpty;
+    final hasAccount = card.accountNumber != null && card.accountNumber!.isNotEmpty;
     final hasAmount = amount != null && amount!.trim().isNotEmpty;
     return Container(
       padding: const EdgeInsets.all(38),
@@ -731,28 +779,24 @@ class ShareArtwork extends StatelessWidget {
                 Icon(Icons.contactless_rounded, color: Colors.white.withOpacity(.72), size: 38),
               ],
             ),
-            const SizedBox(height: 9),
-            const Text('شماره کارت', style: TextStyle(
-              color: Colors.white70, fontSize: 32, fontWeight: FontWeight.w800,
-            )),
-            const SizedBox(height: 5),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(persianDigits(grouped(card.number)), style: const TextStyle(
-                color: Colors.white, fontSize: 76, letterSpacing: 2.1,
-                fontWeight: FontWeight.w900,
-              )),
+            const SizedBox(height: 14),
+            _ArtworkNumberRow(
+              label: 'شماره کارت',
+              value: persianDigits(grouped(card.number)),
+              prominent: true,
             ),
+            if (hasAccount) ...[
+              const SizedBox(height: 10),
+              _ArtworkNumberRow(
+                label: 'شماره حساب',
+                value: persianDigits(card.accountNumber!),
+              ),
+            ],
             if (hasSheba) ...[
-              const SizedBox(height: 5),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Text('شبا  ${persianDigits(groupedSheba(card.iban!))}', style: const TextStyle(
-                  color: Colors.white, fontSize: 38, letterSpacing: .5,
-                  fontWeight: FontWeight.w800,
-                )),
+              const SizedBox(height: 10),
+              _ArtworkNumberRow(
+                label: 'شماره شبا',
+                value: persianDigits(groupedSheba(card.iban!)),
               ),
             ],
             const Spacer(),
@@ -800,6 +844,45 @@ class ShareArtwork extends StatelessWidget {
   }
 }
 
+class _ArtworkNumberRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool prominent;
+  const _ArtworkNumberRow({required this.label, required this.value, this.prominent = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: EdgeInsets.symmetric(horizontal: 18, vertical: prominent ? 12 : 9),
+    decoration: BoxDecoration(
+      color: Colors.white.withOpacity(prominent ? .10 : .055),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: gold.withOpacity(prominent ? .48 : .20)),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: TextStyle(
+        color: Colors.white70,
+        fontSize: prominent ? 25 : 21,
+        fontWeight: FontWeight.w700,
+      )),
+      const SizedBox(height: 4),
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(value, style: TextStyle(
+            color: Colors.white,
+            fontSize: prominent ? 53 : 39,
+            letterSpacing: prominent ? 1.3 : .5,
+            fontWeight: FontWeight.w900,
+          )),
+        ),
+      ),
+    ]),
+  );
+}
+
 class _CardChip extends StatelessWidget {
   const _CardChip();
   @override
@@ -837,7 +920,7 @@ class CardEditor extends StatefulWidget {
   State<CardEditor> createState() => _CardEditorState();
 }
 class _CardEditorState extends State<CardEditor> {
-  late TextEditingController owner, number, iban, title;
+  late TextEditingController owner, number, accountNumber, iban, title;
   String bankId = 'mellat';
   @override
   void initState() {
@@ -845,13 +928,14 @@ class _CardEditorState extends State<CardEditor> {
     final c = widget.card;
     owner = TextEditingController(text: c?.owner ?? '');
     number = TextEditingController(text: c?.number ?? '');
+    accountNumber = TextEditingController(text: c?.accountNumber ?? '');
     iban = TextEditingController(text: c?.iban ?? '');
     title = TextEditingController(text: c?.title ?? '');
     bankId = c?.bankId ?? 'mellat';
   }
   @override
   void dispose() {
-    owner.dispose(); number.dispose(); iban.dispose(); title.dispose();
+    owner.dispose(); number.dispose(); accountNumber.dispose(); iban.dispose(); title.dispose();
     super.dispose();
   }
 
@@ -874,6 +958,13 @@ class _CardEditorState extends State<CardEditor> {
       TextField(controller: number, keyboardType: TextInputType.number, maxLength: 19, decoration: const InputDecoration(labelText: 'شماره کارت ۱۶ رقمی', prefixIcon: Icon(Icons.credit_card))),
       const SizedBox(height: 12),
       TextField(controller: owner, decoration: const InputDecoration(labelText: 'نام صاحب حساب', prefixIcon: Icon(Icons.person_outline))),
+      const SizedBox(height: 12),
+      TextField(
+        controller: accountNumber,
+        keyboardType: TextInputType.number,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(labelText: 'شماره حساب (اختیاری)', prefixIcon: Icon(Icons.account_balance_outlined)),
+      ),
       const SizedBox(height: 12),
       TextField(
         controller: iban,
@@ -900,6 +991,9 @@ class _CardEditorState extends State<CardEditor> {
         Navigator.pop(context, BankCard(
           id: widget.card?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
           bankId: bankId, owner: owner.text.trim(), number: digits,
+          accountNumber: accountNumber.text.trim().isEmpty
+              ? null
+              : latinDigits(accountNumber.text).replaceAll(RegExp(r'[^0-9]'), ''),
           iban: rawSheba,
           title: title.text.trim().isEmpty ? null : title.text.trim(),
         ));
@@ -937,6 +1031,10 @@ class BankCardTile extends StatelessWidget {
         ]),
         const SizedBox(height: 24),
         Text(persianDigits(grouped(card.number)), style: const TextStyle(fontSize: 25, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+        if (card.accountNumber != null && card.accountNumber!.isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Text('حساب: ${persianDigits(card.accountNumber!)}', style: const TextStyle(fontSize: 15, color: Colors.white70)),
+        ],
         if (card.iban != null && card.iban!.isNotEmpty) ...[
           const SizedBox(height: 7),
           Text('شبا: ${persianDigits(groupedSheba(card.iban!))}', style: const TextStyle(fontSize: 15, color: Colors.white70)),
