@@ -549,53 +549,63 @@ Future<String?> _pickContactPhone(BuildContext context) async {
     if (!granted) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('برای انتخاب مخاطب، اجازه دسترسی به مخاطبین را فعال کنید.')),
+          const SnackBar(content: Text('دسترسی مخاطبین داده نشد. از تنظیمات گوشی، مجوز مخاطبین کارت‌یار را فعال کنید.')),
         );
       }
       return null;
     }
+
+    // Load the contacts before opening the picker so the dialog is shown
+    // only after Android has returned the contact data.
     final contacts = await FlutterContacts.getContacts(withProperties: true);
     final choices = contacts
-        .expand((contact) => contact.phones.map((phone) => (name: contact.displayName, number: phone.number)))
+        .expand((contact) => contact.phones.map((phone) => (
+              name: contact.displayName,
+              number: phone.number,
+            )))
         .where((entry) => entry.number.trim().isNotEmpty)
         .toList();
+
     if (!context.mounted) return null;
-    return showModalBottomSheet<String>(
+    return showDialog<String>(
       context: context,
-      backgroundColor: panel,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(ctx).size.height * .7,
-          child: Column(children: [
-            const Padding(
-              padding: EdgeInsets.all(18),
-              child: Text('انتخاب مخاطب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            ),
-            Expanded(
-              child: choices.isEmpty
-                  ? const Center(child: Text('مخاطبی دارای شماره تلفن پیدا نشد.'))
-                  : ListView.builder(
-                      itemCount: choices.length,
-                      itemBuilder: (_, index) {
-                        final item = choices[index];
-                        return ListTile(
-                          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                          title: Text(item.name),
-                          subtitle: Text(item.number, textDirection: TextDirection.ltr),
-                          onTap: () => Navigator.pop(ctx, item.number),
-                        );
-                      },
-                    ),
-            ),
-          ]),
+      useRootNavigator: true,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('انتخاب از مخاطبین'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: MediaQuery.of(dialogContext).size.height * .58,
+          child: choices.isEmpty
+              ? const Center(child: Text('مخاطبی دارای شماره تلفن پیدا نشد.'))
+              : ListView.separated(
+                  itemCount: choices.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
+                  itemBuilder: (_, index) {
+                    final item = choices[index];
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                      title: Text(item.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      subtitle: Text(item.number, textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontSize: 15, color: Colors.white70)),
+                      onTap: () => Navigator.of(dialogContext, rootNavigator: true).pop(item.number),
+                    );
+                  },
+                ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext, rootNavigator: true).pop(),
+            child: const Text('بستن'),
+          ),
+        ],
       ),
     );
-  } catch (_) {
+  } catch (error) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('خواندن مخاطبین انجام نشد. مجوز برنامه را بررسی کنید.')),
+        SnackBar(content: Text('باز کردن مخاطبین ناموفق بود: $error')),
       );
     }
     return null;
@@ -652,7 +662,7 @@ Future<void> shareImage(BuildContext context, BankCard card, {String? amount}) a
     left: -10000, top: 0,
     child: Material(color: Colors.transparent, child: RepaintBoundary(
       key: key,
-      child: SizedBox(width: 1080, height: 624, child: ShareArtwork(card: card, amount: amount)),
+      child: SizedBox(width: 1080, height: 700, child: ShareArtwork(card: card, amount: amount)),
     )),
   ));
   overlay.insert(entry);
@@ -722,18 +732,18 @@ class ShareArtwork extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(bank.name, style: const TextStyle(
-                        color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900,
+                        color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900,
                       )),
                       const SizedBox(height: 3),
                       const Text('BANK CARD', style: TextStyle(
-                        color: Colors.white70, fontSize: 15, letterSpacing: 3,
+                        color: Colors.white70, fontSize: 17, letterSpacing: 3,
                         fontWeight: FontWeight.w800,
                       )),
                     ],
                   ),
                 ),
                 const Text('کارت‌یار', style: TextStyle(
-                  color: gold, fontSize: 25, fontWeight: FontWeight.w900,
+                  color: gold, fontSize: 28, fontWeight: FontWeight.w900,
                 )),
               ],
             ),
@@ -747,14 +757,14 @@ class ShareArtwork extends StatelessWidget {
             ),
             const SizedBox(height: 9),
             const Text('شماره کارت', style: TextStyle(
-              color: Colors.white70, fontSize: 20, fontWeight: FontWeight.w800,
+              color: Colors.white70, fontSize: 23, fontWeight: FontWeight.w800,
             )),
             const SizedBox(height: 5),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
               child: Text(persianDigits(grouped(card.number)), style: const TextStyle(
-                color: Colors.white, fontSize: 47, letterSpacing: 2.1,
+                color: Colors.white, fontSize: 54, letterSpacing: 2.1,
                 fontWeight: FontWeight.w900,
               )),
             ),
@@ -764,7 +774,7 @@ class ShareArtwork extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
                 child: Text('شبا  ${persianDigits(groupedSheba(card.iban!))}', style: const TextStyle(
-                  color: Colors.white, fontSize: 22, letterSpacing: .5,
+                  color: Colors.white, fontSize: 26, letterSpacing: .5,
                   fontWeight: FontWeight.w800,
                 )),
               ),
@@ -780,12 +790,12 @@ class ShareArtwork extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text('صاحب حساب', style: TextStyle(
-                        color: Colors.white70, fontSize: 18, fontWeight: FontWeight.w800,
+                        color: Colors.white70, fontSize: 21, fontWeight: FontWeight.w800,
                       )),
                       const SizedBox(height: 4),
                       Text(card.owner, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900,
+                          color: Colors.white, fontSize: 33, fontWeight: FontWeight.w900,
                         )),
                     ],
                   ),
@@ -796,11 +806,11 @@ class ShareArtwork extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       const Text('مبلغ قابل پرداخت', style: TextStyle(
-                        color: Colors.white70, fontSize: 17, fontWeight: FontWeight.w800,
+                        color: Colors.white70, fontSize: 20, fontWeight: FontWeight.w800,
                       )),
                       const SizedBox(height: 4),
                       Text('${persianDigits(amount!.trim())} تومان', style: const TextStyle(
-                        color: gold, fontSize: 27, fontWeight: FontWeight.w900,
+                        color: gold, fontSize: 31, fontWeight: FontWeight.w900,
                       )),
                     ],
                   ),
