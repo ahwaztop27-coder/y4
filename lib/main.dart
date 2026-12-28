@@ -490,9 +490,13 @@ String groupedSheba(String value) {
 }
 String plainText(BankCard c, {String? amount}) {
   final b = bankById(c.bankId);
+  // Keep the 16-digit card number as one uninterrupted LTR run in RTL messages.
+  // Directional isolates prevent SMS/messaging apps from visually reordering digits.
+  final cardDigits = latinDigits(c.number).replaceAll(RegExp(r'[^0-9]'), '');
+  final isolatedCardNumber = '\u2066${persianDigits(cardDigits)}\u2069';
   final lines = [
     'بانک: ${b.name}',
-    'شماره کارت: ${persianDigits(latinDigits(c.number).replaceAll(RegExp(r'[^0-9]'), ''))}',
+    'شماره کارت: $isolatedCardNumber',
     'به نام: ${c.owner}',
   ];
   if (c.iban != null && c.iban!.isNotEmpty) lines.add('شماره شبا: ${persianDigits(groupedSheba(c.iban!))}');
