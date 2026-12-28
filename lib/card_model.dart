@@ -3,6 +3,7 @@ class BankCard {
   final String bankId;
   final String owner;
   final String number;
+  final String? accountNumber;
   final String? iban;
   final String? title;
 
@@ -11,6 +12,7 @@ class BankCard {
     required this.bankId,
     required this.owner,
     required this.number,
+    this.accountNumber,
     this.iban,
     this.title,
   });
@@ -20,6 +22,7 @@ class BankCard {
     'bankId': bankId,
     'owner': owner,
     'number': number,
+    'accountNumber': accountNumber,
     'iban': iban,
     'title': title,
   };
@@ -29,6 +32,8 @@ class BankCard {
     bankId: json['bankId'] as String,
     owner: json['owner'] as String,
     number: json['number'] as String,
+    // Backward-compatible with older backups without an account number.
+    accountNumber: json['accountNumber'] as String?,
     // Backward-compatible with backups created before the Sheba field existed.
     iban: json['iban'] as String?,
     title: json['title'] as String?,
