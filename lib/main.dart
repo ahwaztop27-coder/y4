@@ -700,7 +700,7 @@ Future<void> shareImage(BuildContext context, BankCard card, {String? amount}) a
     left: -10000, top: 0,
     child: Material(color: Colors.transparent, child: RepaintBoundary(
       key: key,
-      child: SizedBox(width: 1200, height: 820, child: ShareArtwork(card: card, amount: amount)),
+      child: SizedBox(width: 1200, height: 1000, child: ShareArtwork(card: card, amount: amount)),
     )),
   ));
   overlay.insert(entry);
@@ -733,7 +733,7 @@ class ShareArtwork extends StatelessWidget {
     final hasAccount = card.accountNumber != null && card.accountNumber!.isNotEmpty;
     final hasAmount = amount != null && amount!.trim().isNotEmpty;
     return Container(
-      padding: const EdgeInsets.all(38),
+      padding: const EdgeInsets.all(30),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           colors: [Color(0xFF070D18), Color(0xFF172A43), Color(0xFF0B1423)],
@@ -742,7 +742,7 @@ class ShareArtwork extends StatelessWidget {
         ),
       ),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 26),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
@@ -771,7 +771,7 @@ class ShareArtwork extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(bank.name, style: const TextStyle(
-                        color: Colors.white, fontSize: 42, fontWeight: FontWeight.w900,
+                        color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900,
                       )),
                       const SizedBox(height: 3),
                       const Text('BANK CARD', style: TextStyle(
@@ -782,7 +782,7 @@ class ShareArtwork extends StatelessWidget {
                   ),
                 ),
                 const Text('کارت‌یار', style: TextStyle(
-                  color: gold, fontSize: 38, fontWeight: FontWeight.w900,
+                  color: gold, fontSize: 30, fontWeight: FontWeight.w900,
                 )),
               ],
             ),
@@ -821,7 +821,7 @@ class ShareArtwork extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text('صاحب حساب', style: TextStyle(
-                  color: Colors.white70, fontSize: 22, fontWeight: FontWeight.w700,
+                  color: Colors.white70, fontSize: 20, fontWeight: FontWeight.w700,
                 )),
                 const SizedBox(height: 3),
                 Text(
@@ -829,7 +829,7 @@ class ShareArtwork extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900,
+                    color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900,
                   ),
                 ),
                 if (hasAmount) ...[
@@ -874,7 +874,7 @@ class _ArtworkNumberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: EdgeInsets.symmetric(horizontal: 18, vertical: prominent ? 12 : 9),
+    padding: EdgeInsets.symmetric(horizontal: 16, vertical: prominent ? 10 : 8),
     decoration: BoxDecoration(
       color: Colors.white.withOpacity(prominent ? .10 : .055),
       borderRadius: BorderRadius.circular(15),
@@ -883,7 +883,7 @@ class _ArtworkNumberRow extends StatelessWidget {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: TextStyle(
         color: Colors.white70,
-        fontSize: prominent ? 25 : 21,
+        fontSize: prominent ? 22 : 19,
         fontWeight: FontWeight.w700,
       )),
       const SizedBox(height: 4),
@@ -894,7 +894,7 @@ class _ArtworkNumberRow extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Text(value, style: TextStyle(
             color: Colors.white,
-            fontSize: prominent ? 53 : 39,
+            fontSize: prominent ? 46 : 34,
             letterSpacing: prominent ? 1.3 : .5,
             fontWeight: FontWeight.w900,
           )),
