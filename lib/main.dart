@@ -456,7 +456,21 @@ String latinDigits(String s) {
   }
   return s;
 }
-String grouped(String s) => s.replaceAll(' ', '').replaceAllMapped(RegExp(r'.{1,4}'), (m) => m[0]!).trim();
+String grouped(String s) {
+  final digits = latinDigits(s).replaceAll(RegExp(r'\\D'), '');
+  return RegExp(r'.{1,4}').allMatches(digits).map((match) => match.group(0)!).join(' ');
+}
+
+String groupedAmount(String value) {
+  final digits = latinDigits(value).replaceAll(RegExp(r'\\D'), '');
+  if (digits.isEmpty) return '';
+  final result = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) result.write('٬');
+    result.write(digits[i]);
+  }
+  return result.toString();
+}
 String normalizeSheba(String value) {
   final digits = latinDigits(value).toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
   if (digits.isEmpty) return '';
@@ -484,7 +498,7 @@ String plainText(BankCard c, {String? amount}) {
     'به نام: ${c.owner}',
   ];
   if (c.iban != null && c.iban!.isNotEmpty) lines.add('شماره شبا: ${persianDigits(groupedSheba(c.iban!))}');
-  if (amount != null && amount.trim().isNotEmpty) lines.add('مبلغ: ${persianDigits(amount.trim())} تومان');
+  if (amount != null && amount.trim().isNotEmpty) lines.add('مبلغ: ${persianDigits(groupedAmount(amount))} تومان');
   return lines.join('\n');
 }
 
@@ -769,7 +783,7 @@ class ShareArtwork extends StatelessWidget {
                         color: Colors.white70, fontSize: 29, fontWeight: FontWeight.w800,
                       )),
                       const SizedBox(height: 4),
-                      Text('${persianDigits(amount!.trim())} تومان', style: const TextStyle(
+                      Text('${persianDigits(groupedAmount(amount!))} تومان', style: const TextStyle(
                         color: gold, fontSize: 44, fontWeight: FontWeight.w900,
                       )),
                     ],
