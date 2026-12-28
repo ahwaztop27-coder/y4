@@ -274,8 +274,8 @@ class _PinGateState extends State<PinGate> {
     try {
       final auth = LocalAuthentication();
       final available = await auth.getAvailableBiometrics();
-      if (available.isEmpty || !await auth.canCheckBiometrics) {
-        if (mounted) setState(() => error = 'اثر انگشت روی این دستگاه فعال نیست؛ با رمز چهاررقمی وارد شوید.');
+      if (!available.contains(BiometricType.fingerprint) || !await auth.canCheckBiometrics) {
+        if (mounted) setState(() => error = 'اثر انگشت روی این دستگاه فعال یا ثبت نشده است؛ با رمز چهاررقمی وارد شوید.');
         return;
       }
       final ok = await auth.authenticate(
