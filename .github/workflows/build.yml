@@ -141,6 +141,7 @@ jobs:
           sed -i 's/android:label="card_yar"/android:label="کارت‌یار"/' "$MANIFEST"
 
           grep -q 'android.permission.INTERNET' "$MANIFEST" || sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
+          grep -q 'android.permission.READ_CONTACTS' "$MANIFEST" || sed -i '/<application/i\\    <uses-permission android:name="android.permission.READ_CONTACTS" />' "$MANIFEST"
           grep -q 'android.permission.USE_BIOMETRIC' "$MANIFEST" || sed -i '/<application/i\\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' "$MANIFEST"
 
       - name: Fix Android plugin SDK and ML Kit release rules
