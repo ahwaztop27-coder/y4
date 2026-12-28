@@ -492,7 +492,7 @@ String plainText(BankCard c, {String? amount}) {
   final b = bankById(c.bankId);
   final lines = [
     'بانک: ${b.name}',
-    'شماره کارت: ${persianDigits(grouped(c.number))}',
+    'شماره کارت: ${persianDigits(latinDigits(c.number).replaceAll(RegExp(r'[^0-9]'), ''))}',
     'به نام: ${c.owner}',
   ];
   if (c.iban != null && c.iban!.isNotEmpty) lines.add('شماره شبا: ${persianDigits(groupedSheba(c.iban!))}');
