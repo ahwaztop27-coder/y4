@@ -581,11 +581,17 @@ Future<void> shareCard(BuildContext context, BankCard card) async {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('کدام اطلاعات ارسال شود؟', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            const Text('هر بار فقط یک شماره ارسال می‌شود.', style: TextStyle(color: Colors.white60)),
+            const Text('می‌توانید یک شماره یا همه اطلاعات را یکجا ارسال کنید.', style: TextStyle(color: Colors.white60)),
             const SizedBox(height: 10),
+            ListTile(
+              leading: const Icon(Icons.select_all_rounded, color: gold),
+              title: const Text('ارسال همه اطلاعات با هم'),
+              onTap: () => Navigator.pop(ctx, 'all'),
+            ),
+            const Divider(color: Colors.white12),
             ...availableFields.map((field) => ListTile(
               leading: const Icon(Icons.send_outlined, color: gold),
-              title: Text(field.value),
+              title: Text('فقط ${field.value}'),
               onTap: () => Navigator.pop(ctx, field.key),
             )),
           ]),
@@ -593,7 +599,13 @@ Future<void> shareCard(BuildContext context, BankCard card) async {
       ),
     );
     if (selectedField != null) {
-      await _sendToNumber(context, card, amount: amount, sms: true, onlyField: selectedField);
+      await _sendToNumber(
+        context,
+        card,
+        amount: amount,
+        sms: true,
+        onlyField: selectedField == 'all' ? null : selectedField,
+      );
     }
   } else {
     final choice = await showModalBottomSheet<String>(context: context, backgroundColor: panel, builder: (ctx) => SafeArea(child: Padding(
@@ -730,7 +742,7 @@ class ShareArtwork extends StatelessWidget {
         ),
       ),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 42, vertical: 30),
+        padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 22),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
@@ -774,7 +786,7 @@ class ShareArtwork extends StatelessWidget {
                 )),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             Row(
               children: [
                 const _CardChip(),
@@ -802,39 +814,45 @@ class ShareArtwork extends StatelessWidget {
                 value: persianDigits(groupedSheba(card.iban!)),
               ),
             ],
-            const Spacer(),
+            const SizedBox(height: 12),
             Container(height: 1, color: Colors.white.withOpacity(.22)),
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('صاحب حساب', style: TextStyle(
-                        color: Colors.white70, fontSize: 30, fontWeight: FontWeight.w800,
-                      )),
-                      const SizedBox(height: 4),
-                      Text(card.owner, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white, fontSize: 48, fontWeight: FontWeight.w900,
-                        )),
-                    ],
+                const Text('صاحب حساب', style: TextStyle(
+                  color: Colors.white70, fontSize: 22, fontWeight: FontWeight.w700,
+                )),
+                const SizedBox(height: 3),
+                Text(
+                  card.owner,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900,
                   ),
                 ),
                 if (hasAmount) ...[
-                  const SizedBox(width: 18),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      const Text('مبلغ قابل پرداخت', style: TextStyle(
-                        color: Colors.white70, fontSize: 29, fontWeight: FontWeight.w800,
-                      )),
-                      const SizedBox(height: 4),
-                      Text('${persianDigits(groupedAmount(amount!))} تومان', style: const TextStyle(
-                        color: gold, fontSize: 44, fontWeight: FontWeight.w900,
-                      )),
+                      const Expanded(
+                        child: Text('مبلغ قابل پرداخت', style: TextStyle(
+                          color: Colors.white70, fontSize: 22, fontWeight: FontWeight.w700,
+                        )),
+                      ),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            '${persianDigits(groupedAmount(amount!))} تومان',
+                            style: const TextStyle(
+                              color: gold, fontSize: 34, fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -890,8 +908,8 @@ class _CardChip extends StatelessWidget {
   const _CardChip();
   @override
   Widget build(BuildContext context) => Container(
-    width: 66,
-    height: 48,
+    width: 58,
+    height: 42,
     decoration: BoxDecoration(
       gradient: const LinearGradient(
         colors: [Color(0xFFF4E0A7), Color(0xFFB88C43), Color(0xFFE7CB86)],
