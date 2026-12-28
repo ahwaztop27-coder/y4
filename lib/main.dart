@@ -13,9 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import 'banks.dart';
 import 'card_model.dart';
@@ -458,7 +456,7 @@ String latinDigits(String s) {
 }
 String grouped(String s) {
   final digits = latinDigits(s).replaceAll(RegExp(r'\\D'), '');
-  return RegExp(r'.{1,4}').allMatches(digits).map((match) => match.group(0)!).join(' ');
+  return RegExp(r'.{1,4}').allMatches(digits).map((match) => match.group(0)!).join('-');
 }
 
 String groupedAmount(String value) {
@@ -892,52 +890,7 @@ class _CardEditorState extends State<CardEditor> {
     owner.dispose(); number.dispose(); iban.dispose(); title.dispose();
     super.dispose();
   }
-  Future<void> _scanCard() async {
-    try {
-      final photo = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        imageQuality: 95,
-        maxWidth: 2200,
-        maxHeight: 1400,
-      );
-      if (photo == null || !mounted) return;
 
-      final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
-      try {
-        final result = await recognizer.processImage(
-          InputImage.fromFilePath(photo.path),
-        );
-        final candidates = _extractCardCandidates(result);
-
-        if (!mounted) return;
-        if (candidates.isNotEmpty) {
-          setState(() {
-            number.value = TextEditingValue(
-              text: candidates.first,
-              selection: TextSelection.collapsed(offset: candidates.first.length),
-            );
-          });
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(_passesCardLuhn(candidates.first)
-                ? 'شماره کارت شناسایی شد؛ لطفاً آن را بررسی و سپس ذخیره کنید.'
-                : 'شماره احتمالی پیدا شد؛ لطفاً رقم‌ها را با کارت تطبیق دهید.'),
-          ));
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('شماره کارت پیدا نشد. کارت را صاف، نزدیک و با نور کافی عکس بگیرید؛ شماره باید واضح باشد.'),
-          ));
-        }
-      } finally {
-        await recognizer.close();
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('اسکن انجام نشد. دوباره تلاش کنید و مجوز دوربین را بررسی کنید.'),
-        ));
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -945,12 +898,6 @@ class _CardEditorState extends State<CardEditor> {
     child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Text(widget.card == null ? 'افزودن کارت بانکی' : 'ویرایش کارت', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
       const SizedBox(height: 18),
-      OutlinedButton.icon(
-        onPressed: _scanCard,
-        icon: const Icon(Icons.document_scanner_outlined),
-        label: const Text('اسکن شماره کارت با دوربین'),
-      ),
-      const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         value: bankId, decoration: const InputDecoration(labelText: 'بانک'),
         items: banks.map((b) => DropdownMenuItem(value: b.id, child: Row(children: [
