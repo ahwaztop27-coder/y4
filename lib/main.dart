@@ -285,9 +285,12 @@ class _PinGateState extends State<PinGate> {
           stickyAuth: true,
         ),
       );
-        if (ok && mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Home(store: widget.store)));
+      if (ok && mounted) {
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Home(store: widget.store)));
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => error = 'احراز هویت با اثر انگشت انجام نشد.');
+    }
   }
   @override
   Widget build(BuildContext context) => Scaffold(
