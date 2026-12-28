@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import 'banks.dart';
@@ -542,14 +543,93 @@ Future<void> shareCard(BuildContext context, BankCard card) async {
   }
 }
 
+Future<String?> _pickContactPhone(BuildContext context) async {
+  try {
+    final granted = await FlutterContacts.requestPermission(readonly: true);
+    if (!granted) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('برای انتخاب مخاطب، اجازه دسترسی به مخاطبین را فعال کنید.')),
+        );
+      }
+      return null;
+    }
+    final contacts = await FlutterContacts.getContacts(withProperties: true);
+    final choices = contacts
+        .expand((contact) => contact.phones.map((phone) => (name: contact.displayName, number: phone.number)))
+        .where((entry) => entry.number.trim().isNotEmpty)
+        .toList();
+    if (!context.mounted) return null;
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: panel,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * .7,
+          child: Column(children: [
+            const Padding(
+              padding: EdgeInsets.all(18),
+              child: Text('انتخاب مخاطب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            Expanded(
+              child: choices.isEmpty
+                  ? const Center(child: Text('مخاطبی دارای شماره تلفن پیدا نشد.'))
+                  : ListView.builder(
+                      itemCount: choices.length,
+                      itemBuilder: (_, index) {
+                        final item = choices[index];
+                        return ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                          title: Text(item.name),
+                          subtitle: Text(item.number, textDirection: TextDirection.ltr),
+                          onTap: () => Navigator.pop(ctx, item.number),
+                        );
+                      },
+                    ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('خواندن مخاطبین انجام نشد. مجوز برنامه را بررسی کنید.')),
+      );
+    }
+    return null;
+  }
+}
+
 Future<void> _sendToNumber(BuildContext context, BankCard card, {String? amount, required bool sms}) async {
   final controller = TextEditingController();
   final recipient = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-    backgroundColor: panel, title: Text(sms ? 'شماره گیرنده پیامک' : 'شماره گیرنده واتساپ'),
-    content: TextField(controller: controller, autofocus: true, keyboardType: TextInputType.phone,
-      decoration: const InputDecoration(hintText: 'مثلاً 09123456789', labelText: 'شماره موبایل')),
-    actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
-      FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('ادامه'))],
+    backgroundColor: panel,
+    title: Text(sms ? 'شماره گیرنده پیامک' : 'شماره گیرنده واتساپ'),
+    content: Row(children: [
+      Expanded(
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(hintText: 'مثلاً 09123456789', labelText: 'شماره موبایل'),
+        ),
+      ),
+      const SizedBox(width: 6),
+      IconButton(
+        tooltip: 'انتخاب از مخاطبین',
+        onPressed: () async {
+          final selected = await _pickContactPhone(context);
+          if (selected != null && selected.trim().isNotEmpty) controller.text = selected.trim();
+        },
+        icon: const Icon(Icons.contacts_outlined, color: gold),
+      ),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+      FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('ادامه')),
+    ],
   ));
   if (recipient == null || recipient.isEmpty) return;
   var digits = latinDigits(recipient).replaceAll(RegExp(r'[^0-9+]'), '');
@@ -887,8 +967,8 @@ class BankCardTile extends StatelessWidget {
           BankLogo(bank: bank, size: 42),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(bank.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            if (card.title != null) Text(card.title!, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+            Text(bank.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (card.title != null) Text(card.title!, style: const TextStyle(color: Colors.white70, fontSize: 13)),
           ])),
           PopupMenuButton<String>(onSelected: (v) => v == 'edit' ? onEdit() : onDelete(), itemBuilder: (_) => const [
             PopupMenuItem(value: 'edit', child: Text('ویرایش')),
@@ -896,16 +976,16 @@ class BankCardTile extends StatelessWidget {
           ]),
         ]),
         const SizedBox(height: 24),
-        Text(persianDigits(grouped(card.number)), style: const TextStyle(fontSize: 21, letterSpacing: 1.2, fontWeight: FontWeight.w600)),
+        Text(persianDigits(grouped(card.number)), style: const TextStyle(fontSize: 25, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
         if (card.iban != null && card.iban!.isNotEmpty) ...[
           const SizedBox(height: 7),
-          Text('شبا: ${persianDigits(groupedSheba(card.iban!))}', style: const TextStyle(fontSize: 12, color: Colors.white60)),
+          Text('شبا: ${persianDigits(groupedSheba(card.iban!))}', style: const TextStyle(fontSize: 15, color: Colors.white70)),
         ],
         const SizedBox(height: 12),
         Row(children: [
           const Icon(Icons.person_outline, size: 17, color: Colors.white54),
           const SizedBox(width: 6),
-          Expanded(child: Text(card.owner, style: const TextStyle(color: Colors.white70))),
+          Expanded(child: Text(card.owner, style: const TextStyle(fontSize: 18, color: Colors.white, fontWeight: FontWeight.w600))),
           IconButton(onPressed: onCopy, tooltip: 'کپی', icon: const Icon(Icons.copy_rounded, color: gold)),
           IconButton(onPressed: onShare, tooltip: 'اشتراک‌گذاری', icon: const Icon(Icons.share_rounded, color: gold)),
         ]),
