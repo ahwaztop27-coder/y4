@@ -828,6 +828,46 @@ class _CardChip extends StatelessWidget {
   );
 }
 
+bool _passesCardLuhn(String value) {
+  final digits = latinDigits(value).replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.length != 16) return false;
+  var sum = 0;
+  for (var i = 0; i < digits.length; i++) {
+    var digit = int.parse(digits[digits.length - 1 - i]);
+    if (i.isOdd) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 == 0;
+}
+
+/// Extract 16-digit windows from OCR lines, including numbers split into
+/// groups by spaces, hyphens, or other separators.
+List<String> _extractCardCandidates(RecognizedText result) {
+  final lines = <String>[
+    ...result.blocks.expand((block) => block.lines.map((line) => line.text)),
+    ...result.text.split(RegExp(r'[\\r\\n]+')),
+  ];
+  final found = <String>{};
+  for (final line in lines) {
+    final digits = latinDigits(line).replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 16) continue;
+    for (var start = 0; start <= digits.length - 16; start++) {
+      found.add(digits.substring(start, start + 16));
+    }
+  }
+  final candidates = found.toList();
+  candidates.sort((a, b) {
+    final aValid = _passesCardLuhn(a);
+    final bValid = _passesCardLuhn(b);
+    if (aValid == bValid) return 0;
+    return aValid ? -1 : 1;
+  });
+  return candidates;
+}
+
 class CardEditor extends StatefulWidget {
   final BankCard? card;
   const CardEditor({super.key, this.card});
@@ -854,23 +894,48 @@ class _CardEditorState extends State<CardEditor> {
   }
   Future<void> _scanCard() async {
     try {
-      final photo = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85);
-      if (photo == null) return;
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 95,
+        maxWidth: 2200,
+        maxHeight: 1400,
+      );
+      if (photo == null || !mounted) return;
+
       final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
       try {
-        final result = await recognizer.processImage(InputImage.fromFilePath(photo.path));
-        final candidates = result.text.replaceAll(RegExp(r'[^0-9۰-۹٠-٩]'), ' ')
-            .split(RegExp(r'\s+')).map((v) => latinDigits(v).replaceAll(RegExp(r'\D'), ''))
-            .where((v) => v.length == 16).toList();
+        final result = await recognizer.processImage(
+          InputImage.fromFilePath(photo.path),
+        );
+        final candidates = _extractCardCandidates(result);
+
+        if (!mounted) return;
         if (candidates.isNotEmpty) {
-          setState(() { number.text = candidates.first; });
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره کارت شناسایی شد؛ لطفاً قبل از ذخیره بررسی کنید.')));
-        } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره ۱۶ رقمی پیدا نشد؛ کارت را واضح‌تر و مستقیم عکس بگیرید.')));
+          setState(() {
+            number.value = TextEditingValue(
+              text: candidates.first,
+              selection: TextSelection.collapsed(offset: candidates.first.length),
+            );
+          });
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(_passesCardLuhn(candidates.first)
+                ? 'شماره کارت شناسایی شد؛ لطفاً آن را بررسی و سپس ذخیره کنید.'
+                : 'شماره احتمالی پیدا شد؛ لطفاً رقم‌ها را با کارت تطبیق دهید.'),
+          ));
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('شماره کارت پیدا نشد. کارت را صاف، نزدیک و با نور کافی عکس بگیرید؛ شماره باید واضح باشد.'),
+          ));
         }
-      } finally { await recognizer.close(); }
+      } finally {
+        await recognizer.close();
+      }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسکن کارت انجام نشد. مجوز دوربین را بررسی کنید.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('اسکن انجام نشد. دوباره تلاش کنید و مجوز دوربین را بررسی کنید.'),
+        ));
+      }
     }
   }
 
